@@ -1,0 +1,16 @@
+[Unit]
+Description=Open Brain MCP Server
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User=openbrain
+WorkingDirectory=/opt/openbrain
+EnvironmentFile=/opt/openbrain/.env
+ExecStart=/usr/bin/deno run --allow-net --allow-env --allow-read index.ts
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

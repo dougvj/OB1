@@ -1,0 +1,20 @@
+{
+  "name": "Bare Metal Self-Hosted Deployment",
+  "description": "Deploy Open Brain directly on a VPS with PostgreSQL + pgvector and a local LLM (Ollama) for fully self-hosted AI memory.",
+  "category": "integrations",
+  "author": {
+    "name": "dougvj",
+    "github": "dougvj"
+  },
+  "version": "1.0.0",
+  "requires": {
+    "open_brain": true,
+    "services": ["PostgreSQL", "pgvector", "Ollama"],
+    "tools": ["deno"]
+  },
+  "tags": ["self-hosted", "bare-metal", "vps", "postgresql", "pgvector", "ollama", "local-llm"],
+  "difficulty": "intermediate",
+  "estimated_time": "30 minutes",
+  "created": "2026-03-26",
+  "updated": "2026-03-26"
+}
