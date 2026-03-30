@@ -442,13 +442,8 @@ server.registerTool(
         console.error(`[capture_thought] Metadata extraction failed for ${thoughtId}: ${e}`);
       });
 
-      let confirmation = `Captured thought #${thoughtId} (metadata extracting in background)`;
-      const meta = defaultMeta;
-      if (Array.isArray(meta.action_items) && meta.action_items.length)
-        confirmation += ` | Actions: ${(meta.action_items as string[]).join("; ")}`;
-
       return {
-        content: [{ type: "text" as const, text: confirmation }],
+        content: [{ type: "text" as const, text: `Captured thought #${thoughtId} (metadata extracting in background)` }],
       };
     } catch (err: unknown) {
       return {
