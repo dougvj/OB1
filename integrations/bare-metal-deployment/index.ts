@@ -123,9 +123,17 @@ Only extract what's explicitly there.`,
     { label: "Chat API" }
   );
   const d = await r.json();
+  console.error("[extractMetadata] Chat response:", JSON.stringify(d).slice(0, 500));
   try {
-    return JSON.parse(d.choices[0].message.content);
-  } catch {
+    let raw = d.choices[0].message.content.trim();
+    // Strip markdown code fences if present
+    raw = raw.replace(/^```(?:json)?\s*\n?/i, "").replace(/\n?\s*```\s*$/i, "");
+    // Strip any leading non-JSON text
+    const jsonStart = raw.indexOf("{");
+    if (jsonStart > 0) raw = raw.slice(jsonStart);
+    return JSON.parse(raw);
+  } catch (e) {
+    console.error("[extractMetadata] Parse failed:", e);
     return { topics: ["uncategorized"], type: "observation" };
   }
 }
@@ -396,30 +404,46 @@ server.registerTool(
   },
   async ({ content }) => {
     try {
-      const [embedding, metadata] = await Promise.all([
-        getEmbedding(content),
-        extractMetadata(content),
-      ]);
-
+      // Get embedding synchronously (fast), extract metadata async (slow)
+      const embedding = await getEmbedding(content);
       const embStr = `[${embedding.join(",")}]`;
-      const meta = { ...metadata, source: "mcp" };
+      const defaultMeta = { topics: ["pending"], type: "observation", source: "mcp" };
 
+      // Insert with default metadata immediately
       const client = await pool.connect();
+      let thoughtId: number;
       try {
-        await client.queryObject(
+        const result = await client.queryObject<{ id: number }>(
           `INSERT INTO thoughts (content, embedding, metadata)
-           VALUES ($1, $2::vector, $3::jsonb)`,
-          [content, embStr, JSON.stringify(meta)]
+           VALUES ($1, $2::vector, $3::jsonb) RETURNING id`,
+          [content, embStr, JSON.stringify(defaultMeta)]
         );
+        thoughtId = result.rows[0].id;
       } finally {
         client.release();
       }
 
-      let confirmation = `Captured as ${meta.type || "thought"}`;
-      if (Array.isArray(meta.topics) && meta.topics.length)
-        confirmation += ` -- ${(meta.topics as string[]).join(", ")}`;
-      if (Array.isArray(meta.people) && meta.people.length)
-        confirmation += ` | People: ${(meta.people as string[]).join(", ")}`;
+      // Update metadata in background — don't block the response
+      extractMetadata(content).then(async (metadata) => {
+        const meta = { ...metadata, source: "mcp" };
+        const bgClient = await pool.connect();
+        try {
+          await bgClient.queryObject(
+            `UPDATE thoughts SET metadata = $1::jsonb WHERE id = $2`,
+            [JSON.stringify(meta), thoughtId]
+          );
+          console.error(`[capture_thought] Metadata updated for thought ${thoughtId}: ${JSON.stringify(meta)}`);
+        } catch (e) {
+          console.error(`[capture_thought] Metadata update failed for ${thoughtId}: ${e}`);
+        } finally {
+          bgClient.release();
+        }
+      }).catch((e) => {
+        console.error(`[capture_thought] Metadata extraction failed for ${thoughtId}: ${e}`);
+      });
+
+      let confirmation = `Captured thought #${thoughtId} (metadata extracting in background)`;
+      const meta = defaultMeta;
       if (Array.isArray(meta.action_items) && meta.action_items.length)
         confirmation += ` | Actions: ${(meta.action_items as string[]).join("; ")}`;
 
